@@ -65,7 +65,6 @@ class PoemController extends Controller
             'author_name' => $request->attributes->get('user_name'),
         ]);
 
-        $this->invalidate($poem->id);
         EventPublisher::publish('poem.created', $this->payload($poem->fresh()));
 
         return response()->json(['data' => $poem->fresh()], 201);
@@ -89,7 +88,6 @@ class PoemController extends Controller
         ]);
 
         $poem->update($data);
-        $this->invalidate($id);
         EventPublisher::publish('poem.updated', $this->payload($poem->fresh()));
 
         return response()->json(['data' => $poem->fresh()]);
@@ -105,18 +103,11 @@ class PoemController extends Controller
         }
 
         $poem->delete();
-        $this->invalidate($id);
         EventPublisher::publish('poem.deleted', ['poem_id' => $id]);
 
         return response()->json(['message' => 'Puisi dihapus']);
     }
-
     // Hapus cache detail + naikkan versi list (semua cache list lama jadi tidak terpakai)
-    private function invalidate(int $id): void
-    {
-        Cache::forget("poem:{$id}");
-        Cache::increment('poems:list:version');
-    }
 
     private function payload(Poem $poem): array
     {
