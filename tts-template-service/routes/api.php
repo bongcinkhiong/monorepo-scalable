@@ -24,4 +24,4 @@ Route::get('/tts/{poemId}', [TtsController::class, 'show']);
 Route::post('/tts/generate', [TtsController::class, 'generate']);
 
 // Template Card Preview (On-the-fly streaming response)
-Route::get('/template/card', [TemplateController::class, 'renderCard']);
+Route::get('/card', [TemplateController::class, 'renderCard']);
