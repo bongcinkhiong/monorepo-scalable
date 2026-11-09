@@ -1,0 +1,19 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class AudioSynthesis extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'poem_id',
+        'voice',
+        'file_path',
+        'status',
+        'error_message',
+    ];
+}
