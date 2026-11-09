@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\AudioSynthesis;
+use App\Services\TtsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,7 +16,7 @@ class TtsAndTemplateApiTest extends TestCase
      */
     public function test_template_card_endpoint_returns_jpeg_image(): void
     {
-        $response = $this->get('/api/template/card?judul=Test+Judul&penulis=Javier&bait=Bait+pertama');
+        $response = $this->get('/api/card?judul=Test+Judul&penulis=Javier&bait=Bait+pertama');
 
         $response->assertStatus(200);
         $response->assertHeader('Content-Type', 'image/jpeg');
@@ -46,7 +47,7 @@ class TtsAndTemplateApiTest extends TestCase
             'status' => 'completed',
         ]);
 
-        $response = $this->getJson('/api/tts/' . $audio->poem_id);
+        $response = $this->getJson('/api/tts/'.$audio->poem_id);
 
         $response->assertStatus(200)
             ->assertJson([
@@ -55,6 +56,44 @@ class TtsAndTemplateApiTest extends TestCase
                     'poem_id' => 101,
                     'voice' => 'id-ID-ArdiNeural',
                     'status' => 'completed',
+                ],
+            ]);
+    }
+
+    public function test_tts_generate_returns_success_response_for_new_audio(): void
+    {
+        $record = AudioSynthesis::create([
+            'poem_id' => 202,
+            'content_hash' => hash('sha256', 'Test puisi|id-ID-ArdiNeural'),
+            'voice' => 'id-ID-ArdiNeural',
+            'provider' => 'local',
+            'file_path' => 'audio/poem_202.mp3',
+            'status' => 'completed',
+        ]);
+
+        $this->mock(TtsService::class, function ($mock) use ($record): void {
+            $mock->shouldReceive('generate')
+                ->once()
+                ->andReturn([
+                    'success' => true,
+                    'cached' => false,
+                    'provider' => 'local',
+                    'record' => $record,
+                    'file_name' => $record->file_path,
+                ]);
+        });
+
+        $response = $this->postJson('/api/tts/generate', [
+            'poem_id' => 202,
+            'text' => 'Test puisi',
+        ]);
+
+        $response->assertCreated()
+            ->assertJson([
+                'status' => 'success',
+                'data' => [
+                    'cached' => false,
+                    'provider' => 'local',
                 ],
             ]);
     }
