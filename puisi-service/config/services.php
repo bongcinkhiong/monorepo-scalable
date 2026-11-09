@@ -35,4 +35,6 @@ return [
         ],
     ],
 
+    'card' => ['url' => env('CARD_SERVICE_URL')],
+
 ];
