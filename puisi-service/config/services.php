@@ -36,6 +36,7 @@ return [
     ],
 
     'card' => ['url' => env('CARD_SERVICE_URL')],
+    'auth' => ['url' => env('AUTH_SERVICE_URL')],
 
     'rabbitmq' => [
     'host'     => env('RABBITMQ_HOST', '127.0.0.1'),
