@@ -1,16 +1,16 @@
 <?php
 
 namespace App\Http\Controllers;
-
 use App\Models\Poem;
+use App\Services\EventPublisher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 class PoemController extends Controller
 {
-    private const TTL_DETAIL = 300; // 5 menit
-    private const TTL_LIST   = 60;  // 1 menit
+    private const TTL_DETAIL = 300;
+    private const TTL_LIST = 60;
 
     // GET /api/poems?user_id=1&category=sedih&per_page=10
     public function index(Request $request): JsonResponse
@@ -30,7 +30,7 @@ class PoemController extends Controller
             if ($request->filled('category')) {
                 $query->where('category', $request->string('category'));
             }
-    
+
             return $query->latest()->paginate($request->integer('per_page', 10))->toArray();
         });
 
@@ -49,25 +49,24 @@ class PoemController extends Controller
         return response()->json(['data' => $data])->header('X-Cache', $hit ? 'HIT' : 'MISS');
     }
 
-    // GET /api/categories ada di routes (tidak lewat controller ini)
 
-    // POST /api/poems
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'title'      => 'required|string|max:150',
-            'body'       => 'required|string',
+            'title' => 'required|string|max:150',
+            'body' => 'required|string',
             'background' => 'nullable|string|max:30',
-            'category'   => ['nullable', 'in:' . implode(',', Poem::CATEGORIES)],
-            'status'     => 'nullable|in:draft,published',
+            'category' => ['nullable', 'in:' . implode(',', Poem::CATEGORIES)],
+            'status' => 'nullable|in:draft,published',
         ]);
 
         $poem = Poem::create($data + [
-            'user_id'     => $request->attributes->get('user_id'),
+            'user_id' => $request->attributes->get('user_id'),
             'author_name' => $request->attributes->get('user_name'),
         ]);
 
         $this->invalidate($poem->id);
+        EventPublisher::publish('poem.created', $this->payload($poem->fresh()));
 
         return response()->json(['data' => $poem->fresh()], 201);
     }
@@ -82,15 +81,16 @@ class PoemController extends Controller
         }
 
         $data = $request->validate([
-            'title'      => 'sometimes|required|string|max:150',
-            'body'       => 'sometimes|required|string',
+            'title' => 'sometimes|required|string|max:150',
+            'body' => 'sometimes|required|string',
             'background' => 'nullable|string|max:30',
-            'category'   => ['sometimes', 'nullable', 'in:' . implode(',', Poem::CATEGORIES)],
-            'status'     => 'nullable|in:draft,published',
+            'category' => ['sometimes', 'nullable', 'in:' . implode(',', Poem::CATEGORIES)],
+            'status' => 'nullable|in:draft,published',
         ]);
 
         $poem->update($data);
         $this->invalidate($id);
+        EventPublisher::publish('poem.updated', $this->payload($poem->fresh()));
 
         return response()->json(['data' => $poem->fresh()]);
     }
@@ -106,6 +106,7 @@ class PoemController extends Controller
 
         $poem->delete();
         $this->invalidate($id);
+        EventPublisher::publish('poem.deleted', ['poem_id' => $id]);
 
         return response()->json(['message' => 'Puisi dihapus']);
     }
@@ -115,5 +116,19 @@ class PoemController extends Controller
     {
         Cache::forget("poem:{$id}");
         Cache::increment('poems:list:version');
+    }
+
+    private function payload(Poem $poem): array
+    {
+        return [
+            'poem_id' => $poem->id,
+            'user_id' => $poem->user_id,
+            'author_name' => $poem->author_name,
+            'title' => $poem->title,
+            'body' => $poem->body,
+            'background' => $poem->background,
+            'category' => $poem->category,
+            'status' => $poem->status,
+        ];
     }
 }
