@@ -6,14 +6,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return redirect("/api/health");
+    return redirect('/api/health');
 });
 
 Route::get('/health', function () {
     return response()->json(['message' => 'OK']);
 });
 
-//==============================================
+// ==============================================
 
 Route::get('/user', function (Request $request) {
     return $request->user();

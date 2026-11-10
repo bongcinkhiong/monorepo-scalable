@@ -11,7 +11,9 @@ class AudioSynthesis extends Model
 
     protected $fillable = [
         'poem_id',
+        'content_hash',
         'voice',
+        'provider',
         'file_path',
         'status',
         'error_message',
