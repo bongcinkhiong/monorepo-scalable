@@ -1,0 +1,18 @@
+.git
+**/.git
+
+# Environment files and secrets
+**/.env*
+!**/.env.example
+
+# Dependencies
+**/vendor
+**/node_modules
+**/.phpunit.cache
+
+# Logs
+**/storage/logs/*
+
+# macOS
+.DS_Store
+**/.DS_Store

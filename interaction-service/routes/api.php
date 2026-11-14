@@ -1,8 +1,19 @@
 <?php
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\InteractionController;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+Route::prefix('poems/{poemId}')->group(function () {
+
+    // Public endpoints
+    Route::get('/stats', [InteractionController::class, 'stats']);
+    Route::get('/comments', [InteractionController::class, 'comments']);
+
+    // Authenticated endpoints
+    Route::middleware('verify.auth')->group(function () {
+        Route::post('/like', [InteractionController::class, 'like']);
+        Route::delete('/like', [InteractionController::class, 'unlike']);
+        Route::post('/comments', [InteractionController::class, 'storeComment']);
+    });
+
+});

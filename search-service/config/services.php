@@ -7,19 +7,17 @@ return [
     | Third Party Services
     |--------------------------------------------------------------------------
     |
-    | This file is for storing the credentials for third party services such
-    | as Resend, Postmark, AWS, and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | This file stores credentials and configuration for third-party
+    | services such as Mailgun, Postmark, AWS and other services.
     |
     */
 
     'postmark' => [
-        'key' => env('POSTMARK_API_KEY'),
+        'token' => env('POSTMARK_TOKEN'),
     ],
 
     'resend' => [
-        'key' => env('RESEND_API_KEY'),
+        'key' => env('RESEND_KEY'),
     ],
 
     'ses' => [
@@ -35,4 +33,25 @@ return [
         ],
     ],
 
+    'rabbitmq' => [
+        'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+        'port' => env('RABBITMQ_PORT', 5672),
+        'user' => env('RABBITMQ_USER', 'guest'),
+        'password' => env('RABBITMQ_PASSWORD', 'guest'),
+        'exchange' => env('RABBITMQ_EXCHANGE', 'poem.events'),
+        'queue' => env('RABBITMQ_SEARCH_QUEUE', 'search.indexer'),
+    ],
+
+    'puisi' => [
+        'url' => env('PUISI_SERVICE_URL', 'http://127.0.0.1:8002'),
+    ],
+
+    'interaction_rabbitmq' => [
+        'host' => env('RABBITMQ_HOST', '127.0.0.1'),
+        'port' => (int) env('RABBITMQ_PORT', 5672),
+        'user' => env('RABBITMQ_USER', 'guest'),
+        'password' => env('RABBITMQ_PASSWORD', 'guest'),
+        'exchange' => env('RABBITMQ_INTERACTION_EXCHANGE', 'interaction.events'),
+        'queue' => env('RABBITMQ_INTERACTION_QUEUE', 'search.interaction.indexer'),
+    ],
 ];
