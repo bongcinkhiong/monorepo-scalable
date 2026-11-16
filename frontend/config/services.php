@@ -35,8 +35,8 @@ return [
         ],
     ],
 
-        'auth' => [
-        'url' => env('AUTH_SERVICE_URL', 'http://localhost:8001'),
-    ],
+        'auth' => ['url' => env('AUTH_SERVICE_URL', 'http://localhost:8001'),],
+        'puisi' => ['url' => env('PUISI_SERVICE_URL', 'http://localhost:8002'),],
+        'card' => ['url' => env('CARD_SERVICE_URL', 'http://localhost:8003'),],
 
 ];

@@ -15,4 +15,5 @@ Route::middleware('auth.stub')->group(function () {
     Route::post('/poems', [PoemController::class, 'store']);
     Route::put('/poems/{id}', [PoemController::class, 'update']);
     Route::delete('/poems/{id}', [PoemController::class, 'destroy']);
+    Route::get('/my-poems', [PoemController::class, 'mine']);
 });
