@@ -20,7 +20,7 @@ class Poem extends Model
         $params = array_filter([
             'judul'   => $this->title,
             'penulis' => $this->author_name,
-            'bait'    => $this->body,
+            'bait' => \Illuminate\Support\Str::limit($this->body, 150, ''),
             'bg'      => $this->background,
         ], fn ($v) => $v !== null && $v !== '');
 

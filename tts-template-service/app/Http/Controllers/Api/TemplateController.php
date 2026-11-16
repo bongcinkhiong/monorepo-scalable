@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Process;
 
 class TemplateController extends Controller
 {
+
     public function renderCard(Request $request)
     {
         $judul = $request->query('judul', 'Judul Puisi');

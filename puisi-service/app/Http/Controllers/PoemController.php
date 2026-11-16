@@ -122,4 +122,17 @@ class PoemController extends Controller
             'status' => $poem->status,
         ];
     }
+
+    public function mine(Request $request): JsonResponse
+    {
+        $query = Poem::where('user_id', $request->attributes->get('user_id'));
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status'));
+        }
+
+        return response()->json(
+            $query->latest()->paginate($request->integer('per_page', 10))
+        );
+    }
 }
