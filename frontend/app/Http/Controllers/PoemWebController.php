@@ -15,35 +15,151 @@ class PoemWebController extends Controller
 
     private function categories(): array
     {
-        return $this->api->call('puisi', 'get', '/categories', [], false)->json('data', []);
+        return $this->api
+            ->call('puisi', 'get', '/categories', [], false)
+            ->json('data', []);
     }
 
     public function index(Request $request)
     {
-        $res = $this->api->call('puisi', 'get', '/poems', $request->only('category', 'page'), false);
+        $res = $this->api->call(
+            'search',
+            'get',
+            '/search',
+            $request->only('q', 'category', 'sort', 'page', 'per_page'),
+            false
+        );
+
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
+        $result = $res->json('data', []);
 
         return view('poems.index', [
-            'poems' => $res->json('data', []),
-            'page' => $res->json('current_page', 1),
-            'lastPage' => $res->json('last_page', 1),
+            'poems' => $result['data'] ?? [],
+            'page' => $result['current_page'] ?? 1,
+            'lastPage' => $result['last_page'] ?? 1,
             'categories' => $this->categories(),
             'category' => $request->query('category'),
+            'keyword' => $request->query('q'),
+            'sort' => $request->query('sort', 'latest'),
         ]);
     }
 
     public function show(int $id)
     {
-        $res = $this->api->call('puisi', 'get', "/poems/{$id}", [], false);
+        $res = $this->api->call(
+            'puisi',
+            'get',
+            "/poems/{$id}",
+            [],
+            false
+        );
+
         abort_if($res->status() === 404, 404);
 
-        return view('poems.show', ['poem' => $res->json('data')]);
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
+        $statsResponse = $this->api->call(
+            'interaction',
+            'get',
+            "/poems/{$id}/stats",
+            [],
+            false
+        );
+
+        $commentsResponse = $this->api->call(
+            'interaction',
+            'get',
+            "/poems/{$id}/comments",
+            [],
+            false
+        );
+
+        $commentsResult = $commentsResponse->json('data', []);
+
+        return view('poems.show', [
+            'poem' => $res->json('data'),
+            'stats' => $statsResponse->successful()
+                ? $statsResponse->json()
+                : ['like_count' => 0, 'comment_count' => 0],
+            'comments' => $commentsResponse->successful()
+                ? ($commentsResult['data'] ?? [])
+                : [],
+        ]);
+    }
+
+    public function like(int $id)
+    {
+        $res = $this->api->call(
+            'interaction',
+            'post',
+            "/poems/{$id}/like"
+        );
+
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
+        return redirect()
+            ->route('poems.show', $id)
+            ->with('ok', 'Kamu menyukai puisi ini.');
+    }
+
+    public function unlike(int $id)
+    {
+        $res = $this->api->call(
+            'interaction',
+            'delete',
+            "/poems/{$id}/like"
+        );
+
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
+        return redirect()
+            ->route('poems.show', $id)
+            ->with('ok', 'Like berhasil dibatalkan.');
+    }
+
+    public function comment(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:5000'],
+        ]);
+
+        $res = $this->api->call(
+            'interaction',
+            'post',
+            "/poems/{$id}/comments",
+            $validated
+        );
+
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
+        return redirect()
+            ->route('poems.show', $id)
+            ->with('ok', 'Komentar berhasil ditambahkan.');
     }
 
     public function mine(Request $request)
     {
-        $res = $this->api->call('puisi', 'get', '/my-poems', $request->only('status', 'page'));
-        if (!$res->successful())
+        $res = $this->api->call(
+            'puisi',
+            'get',
+            '/my-poems',
+            $request->only('status', 'page')
+        );
+
+        if (!$res->successful()) {
             return $this->api->fail($res);
+        }
 
         return view('poems.mine', [
             'poems' => $res->json('data', []),
@@ -67,22 +183,46 @@ class PoemWebController extends Controller
             'puisi',
             'post',
             '/poems',
-            $request->only('title', 'body', 'background', 'category', 'status')
+            $request->only(
+                'title',
+                'body',
+                'background',
+                'category',
+                'status'
+            )
         );
 
-        if (!$res->successful())
+        if (!$res->successful()) {
             return $this->api->fail($res);
+        }
 
-        return redirect()->route('poems.show', $res->json('data.id'))->with('ok', 'Puisi dibuat.');
+        return redirect()
+            ->route('poems.show', $res->json('data.id'))
+            ->with('ok', 'Puisi dibuat.');
     }
 
     public function edit(int $id)
     {
-        $res = $this->api->call('puisi', 'get', "/poems/{$id}", [], false);
+        $res = $this->api->call(
+            'puisi',
+            'get',
+            "/poems/{$id}",
+            [],
+            false
+        );
+
         abort_if($res->status() === 404, 404);
 
+        if (!$res->successful()) {
+            return $this->api->fail($res);
+        }
+
         $poem = $res->json('data');
-        abort_if((int) $poem['user_id'] !== (int) session('auth_user.id'), 403);
+
+        abort_if(
+            (int) $poem['user_id'] !== (int) session('auth_user.id'),
+            403
+        );
 
         return view('poems.form', [
             'poem' => $poem,
@@ -97,23 +237,38 @@ class PoemWebController extends Controller
             'puisi',
             'put',
             "/poems/{$id}",
-            $request->only('title', 'body', 'background', 'category', 'status')
+            $request->only(
+                'title',
+                'body',
+                'background',
+                'category',
+                'status'
+            )
         );
 
-        if (!$res->successful())
+        if (!$res->successful()) {
             return $this->api->fail($res);
+        }
 
-        return redirect()->route('poems.show', $id)->with('ok', 'Puisi diperbarui.');
+        return redirect()
+            ->route('poems.show', $id)
+            ->with('ok', 'Puisi diperbarui.');
     }
 
     public function destroy(int $id)
     {
-        $res = $this->api->call('puisi', 'delete', "/poems/{$id}");
-        if (!$res->successful())
+        $res = $this->api->call(
+            'puisi',
+            'delete',
+            "/poems/{$id}"
+        );
+
+        if (!$res->successful()) {
             return $this->api->fail($res);
+        }
 
-        return redirect()->route('poems.index')->with('ok', 'Puisi dihapus.');
+        return redirect()
+            ->route('poems.index')
+            ->with('ok', 'Puisi dihapus.');
     }
-
-
 }

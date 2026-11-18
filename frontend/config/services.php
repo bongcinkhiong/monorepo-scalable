@@ -2,18 +2,6 @@
 
 return [
 
-    /*
-    |--------------------------------------------------------------------------
-    | Third Party Services
-    |--------------------------------------------------------------------------
-    |
-    | This file is for storing the credentials for third party services such
-    | as Resend, Postmark, AWS, and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
-    |
-    */
-
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],
@@ -35,8 +23,24 @@ return [
         ],
     ],
 
-        'auth' => ['url' => env('AUTH_SERVICE_URL', 'http://localhost:8001'),],
-        'puisi' => ['url' => env('PUISI_SERVICE_URL', 'http://localhost:8002'),],
-        'card' => ['url' => env('CARD_SERVICE_URL', 'http://localhost:8003'),],
+    'auth' => [
+        'url' => env('AUTH_SERVICE_URL', 'http://localhost:8001'),
+    ],
+
+    'puisi' => [
+        'url' => env('PUISI_SERVICE_URL', 'http://localhost:8002'),
+    ],
+
+    'card' => [
+        'url' => env('CARD_SERVICE_URL', 'http://localhost:8003'),
+    ],
+
+    'search' => [
+        'url' => env('SEARCH_SERVICE_URL', 'http://localhost:8004'),
+    ],
+
+    'interaction' => [
+        'url' => env('INTERACTION_SERVICE_URL', 'http://localhost:8005'),
+    ],
 
 ];
