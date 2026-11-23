@@ -3,6 +3,13 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\InteractionController;
 
+Route::get('/health', function () {
+    return response()->json([
+        'service' => 'interaction-service',
+        'status' => 'healthy',
+    ]);
+});
+
 Route::prefix('poems/{poemId}')->group(function () {
 
     // Public endpoints
