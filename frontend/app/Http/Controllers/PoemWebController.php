@@ -280,7 +280,7 @@ class PoemWebController extends Controller
 
         try {
             // 1. Cek cache audio untuk puisi ini
-            $checkResponse = $this->api->call('card', 'get', "/tts/{$id}", [], false);
+            $checkResponse = $this->api->call('tts', 'get', "/tts/{$id}", [], false);
 
             if ($checkResponse->successful()) {
                 $json = $checkResponse->json();
@@ -290,7 +290,7 @@ class PoemWebController extends Controller
             }
 
             // 2. Generate baru jika belum tersedia
-            $genResponse = $this->api->call('card', 'post', '/tts/generate', [
+            $genResponse = $this->api->call('tts', 'post', '/tts/generate', [
                 'poem_id' => $id,
                 'text'    => $data['text'],
             ], false);
