@@ -19,9 +19,6 @@ Route::middleware('guest')->group(function () {
 Route::get('/poems', [PoemWebController::class, 'index'])
     ->name('poems.index');
 
-Route::get('/poems/{id}', [PoemWebController::class, 'show'])
-    ->name('poems.show');
-
 // Fitur yang membutuhkan login
 Route::middleware('auth.token')->group(function () {
     Route::get('/dashboard', fn () => redirect()->route('poems.index'))
@@ -57,3 +54,6 @@ Route::middleware('auth.token')->group(function () {
     Route::post('/poems/{id}/comments', [PoemWebController::class, 'comment'])
         ->name('poems.comment');
 });
+
+Route::get('/poems/{id}', [PoemWebController::class, 'show'])
+    ->name('poems.show');

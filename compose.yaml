@@ -47,6 +47,29 @@ services:
       - distributed-tracing_default
     restart: unless-stopped
 
+  tts-template-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: tts-template-service
+    image: monorepo-tts-template:latest
+    env_file: ./tts-template-service/.env
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
+      DB_DATABASE: tts_db
+      DB_CONNECTION: mysql
+      RABBITMQ_HOST: rabbitmq-broker
+      RABBITMQ_PORT: 5672
+    ports:
+      - "8003:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - distributed-tracing_default
+    restart: unless-stopped
+
   search-service:
     build:
       context: .
