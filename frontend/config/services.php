@@ -25,6 +25,8 @@ return [
 
     'auth' => [
         'url' => env('AUTH_SERVICE_URL', 'http://localhost:8001'),
+        'urls' => explode(',', env('AUTH_SERVICE_URLS', 'http://localhost:8001,http://localhost:8011')),
+
     ],
 
     'puisi' => [

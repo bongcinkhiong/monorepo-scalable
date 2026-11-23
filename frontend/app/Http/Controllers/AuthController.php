@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AuthClient;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 
 class AuthController extends Controller
 {
+    public function __construct(private AuthClient $auth)
+    {
+    }
+
     public function showLogin()
     {
         return view('auth.login');
@@ -19,8 +23,13 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        $response = Http::acceptJson()
-            ->post(config('services.auth.url') . '/api/login', $credentials);
+        try {
+            $response = $this->auth->request('post', '/api/login', $credentials);
+        } catch (\RuntimeException $e) {
+            return back()
+                ->withErrors(['email' => 'Layanan login sedang tidak tersedia, coba lagi nanti.'])
+                ->onlyInput('email');
+        }
 
         if ($response->failed()) {
             return back()
@@ -37,7 +46,7 @@ class AuthController extends Controller
 
     public function showRegister()
     {
-        return view('auth.register');   
+        return view('auth.register');
     }
 
     public function register(Request $request)
@@ -48,13 +57,18 @@ class AuthController extends Controller
             'password' => 'required|string|min:8|confirmed',
         ]);
 
-        $response = Http::acceptJson()
-            ->post(config('services.auth.url') . '/api/register', [
+        try {
+            $response = $this->auth->request('post', '/api/register', [
                 'name'                  => $data['name'],
                 'email'                 => $data['email'],
                 'password'              => $data['password'],
                 'password_confirmation' => $request->input('password_confirmation'),
             ]);
+        } catch (\RuntimeException $e) {
+            return back()
+                ->withErrors(['email' => 'Layanan registrasi sedang tidak tersedia.'])
+                ->onlyInput('name', 'email');
+        }
 
         if ($response->status() === 422) {
             return back()
@@ -77,8 +91,11 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        Http::withToken($request->session()->get('auth_token'))
-            ->post(config('services.auth.url') . '/api/logout');
+        try {
+            $this->auth->request('post', '/api/logout', [], $request->session()->get('auth_token'));
+        } catch (\RuntimeException $e) {
+            // abaikan, session FE tetap dihapus
+        }
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
