@@ -59,6 +59,10 @@ Route::middleware('auth.token')->group(function () {
     Route::post('/poems/{id}/comments', [PoemWebController::class, 'comment'])
         ->whereNumber('id')
         ->name('poems.comment');
+        
+    Route::post('/poems/{id}/tts', [PoemWebController::class, 'tts'])
+        ->whereNumber('id')
+        ->name('poems.tts');
 });
 
 Route::get('/poems/{id}', [PoemWebController::class, 'show'])

@@ -61,6 +61,12 @@ services:
       DB_CONNECTION: mysql
       RABBITMQ_HOST: rabbitmq-broker
       RABBITMQ_PORT: 5672
+    volumes:
+      - tts_audio_storage:/var/www/html/storage/app/public/audio
+    command: >
+      sh -c "rm -rf public/storage &&
+             php artisan storage:link &&
+             php artisan serve --host=0.0.0.0 --port=8000"
     ports:
       - "8003:8000"
     extra_hosts:
@@ -227,6 +233,32 @@ services:
     networks:
       - distributed-tracing_default
     restart: unless-stopped
+
+  tts-poem-consumer:
+    image: monorepo-tts-template:latest
+    command: php artisan rabbitmq:consume-poems
+    env_file: ./tts-template-service/.env
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: 3306
+      DB_DATABASE: tts_db
+      DB_CONNECTION: mysql
+      RABBITMQ_HOST: rabbitmq-broker
+      RABBITMQ_PORT: 5672
+      RABBITMQ_EXCHANGE: poem.events
+      RABBITMQ_QUEUE: tts_poem_queue
+    volumes:
+      - tts_audio_storage:/var/www/html/storage/app/public/audio
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - tts-template-service
+    networks:
+      - distributed-tracing_default
+    restart: unless-stopped
+
+volumes:
+  tts_audio_storage:
 
 networks:
   distributed-tracing_default:
