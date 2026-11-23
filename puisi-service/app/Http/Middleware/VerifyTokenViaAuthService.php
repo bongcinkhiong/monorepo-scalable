@@ -19,7 +19,7 @@ class VerifyTokenViaAuthService
 
         $key = 'auth:token:' . hash('sha256', $token);
 
-        $user = Cache::remember($key, 120, function () use ($token) {
+        $fetch = function () use ($token) {
             try {
                 $res = Http::withToken($token)
                     ->acceptJson()
@@ -28,12 +28,20 @@ class VerifyTokenViaAuthService
             } catch (\Throwable $e) {
                 return null;
             }
-
             return $res->successful() ? $res->json() : null;
-        });
+        };
+
+        try {
+            $user = Cache::remember($key, 120, $fetch);
+        } catch (\Throwable $e) {
+            $user = $fetch(); // Redis mati: tanya Auth langsung
+        }
 
         if (!$user) {
-            Cache::forget($key);
+            try {
+                Cache::forget($key);
+            } catch (\Throwable $e) {
+            }
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
