@@ -271,4 +271,44 @@ class PoemWebController extends Controller
             ->route('poems.index')
             ->with('ok', 'Puisi dihapus.');
     }
+
+    public function tts(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'text' => 'required|string|max:5000',
+        ]);
+
+        try {
+            // 1. Cek cache audio untuk puisi ini
+            $checkResponse = $this->api->call('card', 'get', "/tts/{$id}", [], false);
+
+            if ($checkResponse->successful()) {
+                $json = $checkResponse->json();
+                if (($json['status'] ?? '') === 'success' && !empty($json['data']['audio_url'])) {
+                    return response()->json($json);
+                }
+            }
+
+            // 2. Generate baru jika belum tersedia
+            $genResponse = $this->api->call('card', 'post', '/tts/generate', [
+                'poem_id' => $id,
+                'text'    => $data['text'],
+            ], false);
+
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'TTS service tidak bisa dihubungi',
+            ], 503);
+        }
+
+        if (!$genResponse->successful()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'TTS service error',
+            ], $genResponse->status());
+        }
+
+        return response()->json($genResponse->json(), $genResponse->status());
+    }
 }

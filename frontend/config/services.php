@@ -37,6 +37,10 @@ return [
         'url' => env('CARD_SERVICE_URL', 'http://localhost:8003'),
     ],
 
+    'tts' => [
+        'url' => env('TTS_SERVICE_URL', 'http://localhost:8003'),
+    ],
+
     'search' => [
         'url' => env('SEARCH_SERVICE_URL', 'http://localhost:8004'),
     ],

@@ -25,8 +25,44 @@
             </p>
         </div>
 
-        <div class="border-t border-gray-100 pt-5">
-            <pre class="whitespace-pre-wrap font-serif text-lg leading-relaxed">{{ $poem['body'] }}</pre>
+        <div class="border-t border-gray-300 pt-5">
+            <div class="border p-5 br-4 rounded-md" style="background-color: #e4e9f5; border-color: #1447e6;">
+                <pre class="whitespace-pre-wrap font-serif text-md leading-relaxed">{{ $poem['body'] }}</pre>
+            </div>
+        </div>
+
+        <div class="mb-4 mt-5">
+            <button type="button"
+                    id="tts-btn"
+                    data-state="idle"
+                    aria-live="polite"
+                    class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-70 disabled:cursor-not-allowed">
+
+                {{-- Status: siap diklik --}}
+                <span data-tts="idle">
+                    🔊 <span>Dengarkan puisi</span>
+                </span>
+
+                {{-- Status: loading --}}
+                <span data-tts="loading" hidden>
+                    <svg class="tts-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle opacity="0.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path opacity="0.75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                    </svg>
+                    <span>Memuat suara...</span>
+                </span>
+
+                {{-- Status: bersuara --}}
+                <span data-tts="playing" hidden>
+                    ⏹ <span>Berhenti (sedang dibacakan)</span>
+                </span>
+            </button>
+
+            {{-- Notifikasi failover --}}
+            <div id="tts-alert"
+                 role="alert"
+                 class="hidden mt-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-2">
+            </div>
         </div>
 
         @if(!empty($poem['card_url']))
@@ -211,4 +247,160 @@
 
     @endif
 
+<style>
+    #tts-btn [data-tts] {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+    }
+    #tts-btn [data-tts][hidden] {
+        display: none;
+    }
+    .tts-spinner {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+        animation: tts-spin 1s linear infinite;
+    }
+    @keyframes tts-spin {
+        to { transform: rotate(360deg); }
+    }
+</style>
+
+<script>
+(function () {
+    const btn      = document.getElementById('tts-btn');
+    const alertBox = document.getElementById('tts-alert');
+    if (!btn) return;
+
+    const TTS_URL  = @json(route('poems.tts', $poem['id']));
+    const CSRF     = @json(csrf_token());
+    const TTS_TEXT = @json($poem['body']);
+    const TIMEOUT_MS = 15000;
+
+    let audio = null;
+    let audioUrl = null;     // cache blob supaya putar ulang tidak fetch lagi
+    let alertTimer = null;
+
+    function setState(state) {
+        btn.dataset.state = state;
+        btn.disabled = (state === 'loading');
+        btn.querySelectorAll('[data-tts]').forEach(el => {
+            el.hidden = (el.dataset.tts !== state);
+        });
+    }
+
+    function showError(statusCode) {
+        alertBox.textContent = `Suara gagal dimuat, coba lagi nanti (${statusCode})`;
+        alertBox.classList.remove('hidden');
+        clearTimeout(alertTimer);
+        alertTimer = setTimeout(() => alertBox.classList.add('hidden'), 7000);
+    }
+
+    function hideError() {
+        clearTimeout(alertTimer);
+        alertBox.classList.add('hidden');
+    }
+
+    async function loadAudio() {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+        try {
+            const res = await fetch(TTS_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': CSRF,
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ text: TTS_TEXT }),
+                signal: controller.signal,
+            });
+
+            if (!res.ok) {
+                const err = new Error('TTS error');
+                err.status = res.status;
+                throw err;
+            }
+
+            const data = await res.json();
+            const streamUrl = data?.data?.audio_url;
+
+            if (!streamUrl) {
+                const err = new Error('No audio URL');
+                err.status = 500;
+                throw err;
+            }
+
+            audioUrl = streamUrl;
+        } catch (e) {
+            if (e.status) throw e;
+            const err = new Error('TTS unreachable');
+            err.status = (e.name === 'AbortError') ? 504 : 503;
+            throw err;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    function stop() {
+        if (audio) {
+            audio.pause();
+            audio.currentTime = 0;
+        }
+        setState('idle');
+    }
+
+    async function play() {
+        if (!audio) {
+            audio = new Audio(audioUrl);
+            audio.addEventListener('ended', () => setState('idle'));
+            audio.addEventListener('error', () => {
+                audio = null;
+                setState('idle');
+                showError(415);
+            });
+        } else if (audio.src !== audioUrl) {
+            audio.src = audioUrl;
+        }
+
+        try {
+            await audio.play();
+            setState('playing');
+        } catch (e) {
+            setState('idle');
+            showError(500);
+        }
+    }
+
+    btn.addEventListener('click', async function () {
+        const state = btn.dataset.state;
+
+        if (state === 'playing') return stop();
+        if (state === 'loading') return;
+
+        hideError();
+
+        if (!audioUrl) {
+            setState('loading');
+            try {
+                await loadAudio();
+            } catch (e) {
+                setState('idle');
+                showError(e.status || 500);
+                return;
+            }
+        }
+
+        await play();
+    });
+
+    // Bersihkan saat pindah halaman
+    window.addEventListener('beforeunload', () => {
+        if (audio) audio.pause();
+    });
+})();
+</script>
 @endsection
