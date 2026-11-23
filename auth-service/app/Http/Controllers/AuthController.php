@@ -3,11 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\JwtService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
 {
+    public function __construct(private JwtService $jwt)
+    {
+    }
+
     public function register(Request $request)
     {
         $data = $request->validate([
@@ -25,7 +30,7 @@ class AuthController extends Controller
 
         return response()->json([
             'user' => $user,
-            'token' => $user->createToken('api')->plainTextToken,
+            'token' => $this->jwt->issue($user),
         ], 201);
     }
 
@@ -44,14 +49,13 @@ class AuthController extends Controller
 
         return response()->json([
             'user' => $user,
-            'token' => $user->createToken('api')->plainTextToken,
+            'token' => $this->jwt->issue($user),
         ]);
     }
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
-
+        // JWT stateless: klien cukup membuang token
         return response()->json(['message' => 'Logout berhasil']);
     }
 
