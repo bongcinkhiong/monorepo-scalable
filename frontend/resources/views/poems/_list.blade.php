@@ -1,18 +1,19 @@
 @forelse($poems as $p)
+    @php $pid = $p['poem_id'] ?? $p['id']; @endphp
     <div class="bg-white rounded-lg shadow p-4 mb-3">
         @if(!empty($p['card_url']))
-            <a href="{{ route('poems.show', $p['id']) }}">
+            <a href="{{ route('poems.show', $pid) }}">
                 <img src="{{ $p['card_url'] }}" alt="Kartu {{ $p['title'] }}" loading="lazy" class="w-full rounded mb-2">
             </a>
         @endif
         <h3 class="font-bold text-lg">
-            <a href="{{ route('poems.show', $p['id']) }}" class="hover:underline">{{ $p['title'] }}</a>
+            <a href="{{ route('poems.show', $pid) }}" class="hover:underline">{{ $p['title'] }}</a>
         </h3>
         <div class="text-sm text-gray-500">
-            oleh {{ $p['author_name'] }} · {{ $p['category'] }}
+            oleh {{ $p['author_name'] ?? '-' }} · {{ $p['category'] ?? '-' }}
             @if(($p['status'] ?? '') === 'draft') · <b>draft</b> @endif
         </div>
-        <p class="mt-2">{{ \Illuminate\Support\Str::limit($p['body'], 140) }}</p>
+        <p class="mt-2">{{ \Illuminate\Support\Str::limit($p['body'] ?? '', 140) }}</p>
     </div>
 @empty
     <p class="text-gray-500">Belum ada puisi.</p>

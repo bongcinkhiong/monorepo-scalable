@@ -1,29 +1,31 @@
 <?php
 
 namespace App\Http\Controllers;
+
 use App\Models\Poem;
 use App\Services\EventPublisher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 
 class PoemController extends Controller
 {
+    private bool $cacheDown = false;
     private const TTL_DETAIL = 300;
     private const TTL_LIST = 60;
 
     // GET /api/poems?user_id=1&category=sedih&per_page=10
     public function index(Request $request): JsonResponse
     {
-        $version = Cache::get('poems:list:version', 0);
+        $version = $this->listVersion();
         $key = "poems:list:v{$version}:" . md5(json_encode($request->query()));
 
         $hit = true;
-        $data = Cache::remember($key, self::TTL_LIST, function () use ($request, &$hit) {
+        $data = $this->remember($key, self::TTL_LIST, function () use ($request, &$hit) {
             $hit = false;
 
             $query = Poem::where('status', 'published');
-
             if ($request->filled('user_id')) {
                 $query->where('user_id', $request->integer('user_id'));
             }
@@ -34,19 +36,18 @@ class PoemController extends Controller
             return $query->latest()->paginate($request->integer('per_page', 10))->toArray();
         });
 
-        return response()->json($data)->header('X-Cache', $hit ? 'HIT' : 'MISS');
+        return response()->json($data)->header('X-Cache', $this->cacheHeader($hit));
     }
 
-    // GET /api/poems/{id}
     public function show(int $id): JsonResponse
     {
         $hit = true;
-        $data = Cache::remember("poem:{$id}", self::TTL_DETAIL, function () use ($id, &$hit) {
+        $data = $this->remember("poem:{$id}", self::TTL_DETAIL, function () use ($id, &$hit) {
             $hit = false;
             return Poem::findOrFail($id)->toArray();
         });
 
-        return response()->json(['data' => $data])->header('X-Cache', $hit ? 'HIT' : 'MISS');
+        return response()->json(['data' => $data])->header('X-Cache', $this->cacheHeader($hit));
     }
 
 
@@ -134,5 +135,31 @@ class PoemController extends Controller
         return response()->json(
             $query->latest()->paginate($request->integer('per_page', 10))
         );
+    }
+
+    private function remember(string $key, int $ttl, \Closure $fn)
+    {
+        try {
+            return Cache::remember($key, $ttl, $fn);
+        } catch (\Throwable $e) {
+            $this->cacheDown = true;
+            Log::warning('Cache tidak tersedia, fallback ke database: ' . $e->getMessage());
+            return $fn();
+        }
+    }
+
+    private function listVersion(): int
+    {
+        try {
+            return (int) Cache::get('poems:list:version', 0);
+        } catch (\Throwable $e) {
+            $this->cacheDown = true;
+            return 0;
+        }
+    }
+
+    private function cacheHeader(bool $hit): string
+    {
+        return $this->cacheDown ? 'BYPASS' : ($hit ? 'HIT' : 'MISS');
     }
 }

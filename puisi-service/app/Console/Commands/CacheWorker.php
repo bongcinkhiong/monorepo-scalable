@@ -55,7 +55,6 @@ class CacheWorker extends Command
                 while ($ch->is_consuming()) {
                     $ch->wait();
                 }
-
             } catch (Throwable $e) {
                 Log::error('CacheWorker koneksi putus: ' . $e->getMessage());
                 $this->error('Koneksi putus, coba lagi 5 detik: ' . $e->getMessage());
@@ -64,26 +63,36 @@ class CacheWorker extends Command
         }
     }
 
-    private function process(AMQPMessage $msg, $ch): void
+    private function process($msg): void
     {
-        $tag = $msg->getDeliveryTag();
+        $ch  = $msg->delivery_info['channel'];
+        $tag = $msg->delivery_info['delivery_tag'];
 
+        // 1) pesan rusak -> DLQ (percuma dicoba ulang)
         try {
-            $data = json_decode($msg->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $data = json_decode($msg->body, true, 512, JSON_THROW_ON_ERROR);
             $id = $data['poem_id'] ?? null;
-
             if (!$id) {
                 throw new \InvalidArgumentException('poem_id tidak ada di payload');
             }
+        } catch (Throwable $e) {
+            Log::error('CacheWorker pesan rusak: ' . $e->getMessage());
+            $this->error('Dipindah ke DLQ: ' . $e->getMessage());
+            $ch->basic_nack($tag, false, false);
+            return;
+        }
 
-            // idempotent: dijalankan 2x hasilnya sama
+        // 2) Redis bermasalah -> kembalikan ke queue, coba lagi nanti
+        try {
             Cache::forget("poem:{$id}");
             Cache::increment('poems:list:version');
-
             $this->line(sprintf('[%s] cache dibersihkan untuk poem %d', $data['event'] ?? '?', $id));
             $ch->basic_ack($tag);
         } catch (Throwable $e) {
-            $this->retryOrDeadLetter($msg, $e, $ch, $tag);
+            Log::warning('CacheWorker: Redis bermasalah, pesan dikembalikan: ' . $e->getMessage());
+            $this->error('Redis bermasalah, coba lagi 3 detik...');
+            sleep(3);
+            $ch->basic_nack($tag, false, true); // requeue = true
         }
     }
 
