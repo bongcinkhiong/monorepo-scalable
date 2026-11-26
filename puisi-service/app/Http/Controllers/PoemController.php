@@ -3,11 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Poem;
-use App\Services\EventPublisher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use App\Models\Outbox;
+use Illuminate\Support\Facades\DB;
 
 class PoemController extends Controller
 {
@@ -61,12 +62,14 @@ class PoemController extends Controller
             'status' => 'nullable|in:draft,published',
         ]);
 
-        $poem = Poem::create($data + [
-            'user_id' => $request->attributes->get('user_id'),
-            'author_name' => $request->attributes->get('user_name'),
-        ]);
-
-        EventPublisher::publish('poem.created', $this->payload($poem->fresh()));
+        $poem = DB::transaction(function () use ($data, $request) {
+            $poem = Poem::create($data + [
+                'user_id'     => $request->attributes->get('user_id'),
+                'author_name' => $request->attributes->get('user_name'),
+            ]);
+            Outbox::record('poem.created', $this->payload($poem->fresh()));
+            return $poem;
+        });
 
         return response()->json(['data' => $poem->fresh()], 201);
     }
@@ -88,8 +91,10 @@ class PoemController extends Controller
             'status' => 'nullable|in:draft,published',
         ]);
 
-        $poem->update($data);
-        EventPublisher::publish('poem.updated', $this->payload($poem->fresh()));
+        DB::transaction(function () use ($poem, $data) {
+            $poem->update($data);
+            Outbox::record('poem.updated', $this->payload($poem->fresh()));
+        });
 
         return response()->json(['data' => $poem->fresh()]);
     }
@@ -103,8 +108,10 @@ class PoemController extends Controller
             return response()->json(['message' => 'Forbidden: bukan pemilik puisi'], 403);
         }
 
-        $poem->delete();
-        EventPublisher::publish('poem.deleted', ['poem_id' => $id]);
+        DB::transaction(function () use ($poem, $id) {
+            $poem->delete();
+            Outbox::record('poem.deleted', ['poem_id' => $id]);
+        });
 
         return response()->json(['message' => 'Puisi dihapus']);
     }
