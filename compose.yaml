@@ -34,6 +34,7 @@ services:
       DB_DATABASE: puisi_db
       DB_CONNECTION: mysql
       AUTH_SERVICE_URL: http://auth-service:8000
+      CARD_SERVICE_URL: http://localhost:8003
       RABBITMQ_HOST: rabbitmq-broker
       RABBITMQ_PORT: 5672
     ports:
@@ -161,11 +162,11 @@ services:
       - distributed-tracing_default
     restart: unless-stopped
 
-  nginx:
+  nginx-gateway-1:
     image: nginx:alpine
-    ports:
-      - "8004:8004"
-      - "8005:8005"
+    expose:
+      - "8004"
+      - "8005"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
@@ -173,6 +174,36 @@ services:
       - search-service-2
       - interaction-service
       - interaction-service-2
+    networks:
+      - distributed-tracing_default
+    restart: unless-stopped
+
+  nginx-gateway-2:
+    image: nginx:alpine
+    expose:
+      - "8004"
+      - "8005"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - search-service
+      - search-service-2
+      - interaction-service
+      - interaction-service-2
+    networks:
+      - distributed-tracing_default
+    restart: unless-stopped
+
+  gateway-lb:
+    image: haproxy:alpine
+    ports:
+      - "8004:8004"
+      - "8005:8005"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - nginx-gateway-1
+      - nginx-gateway-2
     networks:
       - distributed-tracing_default
     restart: unless-stopped
