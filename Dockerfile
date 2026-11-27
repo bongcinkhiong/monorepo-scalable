@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y \
     xml \
     && if [ "$SERVICE_PATH" = "tts-template-service" ]; then \
         curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-        && apt-get install -y nodejs; \
+        && apt-get install -y nodejs espeak-ng ffmpeg; \
     fi \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*

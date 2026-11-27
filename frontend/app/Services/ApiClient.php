@@ -20,10 +20,12 @@ class ApiClient
             return $this->fallback($service);
         }
 
+        $timeout = $service === 'tts' ? 8 : 3;
+
         $http = Http::acceptJson()
             ->connectTimeout(2)
-            ->timeout(3)
-            ->retry(2, 200, fn ($e) => $e instanceof ConnectionException, throw: false);
+            ->timeout($timeout)
+            ->retry($service === 'tts' ? 0 : 2, 200, fn ($e) => $e instanceof ConnectionException, throw: false);
 
         if ($withToken && session('auth_token')) {
             $http = $http->withToken(session('auth_token'));

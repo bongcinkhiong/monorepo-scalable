@@ -45,4 +45,22 @@ return [
         'queue' => env('RABBITMQ_QUEUE', 'tts_poem_queue'),
     ],
 
+    'elevenlabs' => [
+        'api_key' => env('ELEVENLABS_API_KEY'),
+        'base_url' => env('ELEVENLABS_BASE_URL', 'https://api.elevenlabs.io'),
+        'voice_id' => env('ELEVENLABS_VOICE_ID', 'CwhRBWXzGAHq8TQ4Fs17'),
+        'model_id' => env('ELEVENLABS_MODEL_ID', 'eleven_v4_turbo'),
+        'timeout' => (float) env('ELEVENLABS_TIMEOUT', 3.0),
+        'connect_timeout' => (float) env('ELEVENLABS_CONNECT_TIMEOUT', 1.5),
+        'cb_failure_threshold' => (int) env('ELEVENLABS_CB_THRESHOLD', 3),
+        'cb_cooldown_seconds' => (int) env('ELEVENLABS_CB_COOLDOWN', 30),
+    ],
+
+    'tts' => [
+        'local_driver' => env('TTS_LOCAL_DRIVER', 'auto'),
+        'local_voice' => env('TTS_LOCAL_VOICE', 'id'),
+        'upgrade_delay_seconds' => (int) env('TTS_UPGRADE_DELAY_SECONDS', 15),
+        'max_upgrade_attempts' => (int) env('TTS_MAX_UPGRADE_ATTEMPTS', 5),
+    ],
+
 ];

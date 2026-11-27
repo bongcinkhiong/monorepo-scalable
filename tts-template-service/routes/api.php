@@ -20,7 +20,8 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 // TTS Endpoints
-Route::get('/tts/{poemId}', [TtsController::class, 'show']);
+Route::get('/tts/status/circuit-breaker', [TtsController::class, 'status']);
+Route::get('/tts/{poemId}', [TtsController::class, 'show'])->whereNumber('poemId');
 Route::post('/tts/generate', [TtsController::class, 'generate']);
 
 // Template Card Preview (On-the-fly streaming response)
