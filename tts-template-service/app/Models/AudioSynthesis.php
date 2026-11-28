@@ -16,6 +16,15 @@ class AudioSynthesis extends Model
         'provider',
         'file_path',
         'status',
+        'needs_upgrade',
+        'upgrade_attempts',
+        'upgraded_at',
         'error_message',
+    ];
+
+    protected $casts = [
+        'needs_upgrade' => 'boolean',
+        'upgrade_attempts' => 'integer',
+        'upgraded_at' => 'datetime',
     ];
 }

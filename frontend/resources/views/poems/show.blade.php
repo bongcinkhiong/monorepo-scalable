@@ -58,10 +58,14 @@
                 </span>
             </button>
 
-            {{-- Notifikasi failover --}}
+            {{-- Notifikasi failover / status audio --}}
             <div id="tts-alert"
                  role="alert"
                  class="hidden mt-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-2">
+            </div>
+            <div id="tts-fallback-info"
+                 role="status"
+                 class="hidden mt-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg px-4 py-2">
             </div>
         </div>
 
@@ -270,8 +274,9 @@
 
 <script>
 (function () {
-    const btn      = document.getElementById('tts-btn');
-    const alertBox = document.getElementById('tts-alert');
+    const btn          = document.getElementById('tts-btn');
+    const alertBox     = document.getElementById('tts-alert');
+    const fallbackInfo = document.getElementById('tts-fallback-info');
     if (!btn) return;
 
     const TTS_URL  = @json(route('poems.tts', $poem['id']));
@@ -334,7 +339,17 @@
                 throw err;
             }
 
-            audioUrl = streamUrl;
+            if (fallbackInfo) {
+                if (data?.data?.is_temporary) {
+                    fallbackInfo.textContent = 'Menggunakan suara cadangan lokal sementara. Versi kualitas tinggi sedang diproses di latar belakang.';
+                    fallbackInfo.classList.remove('hidden');
+                } else {
+                    fallbackInfo.classList.add('hidden');
+                }
+            }
+
+            audioUrl = data?.data?.is_temporary ? null : streamUrl;
+            return streamUrl;
         } catch (e) {
             if (e.status) throw e;
             const err = new Error('TTS unreachable');
@@ -353,17 +368,17 @@
         setState('idle');
     }
 
-    async function play() {
+    async function play(targetUrl) {
         if (!audio) {
-            audio = new Audio(audioUrl);
+            audio = new Audio(targetUrl);
             audio.addEventListener('ended', () => setState('idle'));
             audio.addEventListener('error', () => {
                 audio = null;
                 setState('idle');
                 showError(415);
             });
-        } else if (audio.src !== audioUrl) {
-            audio.src = audioUrl;
+        } else if (audio.src !== targetUrl) {
+            audio.src = targetUrl;
         }
 
         try {
@@ -383,10 +398,11 @@
 
         hideError();
 
-        if (!audioUrl) {
+        let targetUrl = audioUrl;
+        if (!targetUrl) {
             setState('loading');
             try {
-                await loadAudio();
+                targetUrl = await loadAudio();
             } catch (e) {
                 setState('idle');
                 showError(e.status || 500);
@@ -394,7 +410,7 @@
             }
         }
 
-        await play();
+        await play(targetUrl);
     });
 
     // Bersihkan saat pindah halaman

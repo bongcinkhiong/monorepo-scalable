@@ -31,8 +31,11 @@ class TtsController extends Controller
                 'id' => $audio->id,
                 'poem_id' => $audio->poem_id,
                 'voice' => $audio->voice,
+                'provider' => $audio->provider,
+                'is_temporary' => (bool) $audio->needs_upgrade,
                 'status' => $audio->status,
                 'audio_url' => $audio->file_path ? asset('storage/'.$audio->file_path) : null,
+                'upgraded_at' => $audio->upgraded_at,
                 'created_at' => $audio->created_at,
             ],
         ]);
@@ -72,9 +75,24 @@ class TtsController extends Controller
                 'poem_id' => $record->poem_id,
                 'voice' => $record->voice,
                 'provider' => $record->provider,
+                'is_temporary' => (bool) $record->needs_upgrade,
                 'cached' => $result['cached'],
                 'audio_url' => asset('storage/'.$fileName),
             ],
         ], $result['cached'] ? 200 : 201);
+    }
+
+    /**
+     * Expose Circuit Breaker & upgrade queue diagnostics for observability.
+     */
+    public function status(TtsService $ttsService)
+    {
+        return response()->json([
+            'status' => 'success',
+            'circuit_breaker' => $ttsService->getCircuitBreakerStatus(),
+            'pending_upgrades' => AudioSynthesis::where('needs_upgrade', true)
+                ->where('status', 'completed')
+                ->count(),
+        ]);
     }
 }
