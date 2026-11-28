@@ -60,10 +60,12 @@ Route::middleware('auth.token')->group(function () {
         ->whereNumber('id')
         ->name('poems.comment');
         
-    Route::post('/poems/{id}/tts', [PoemWebController::class, 'tts'])
-        ->whereNumber('id')
-        ->name('poems.tts');
 });
+
+// TTS dapat digunakan tanpa login untuk puisi publik
+Route::post('/poems/{id}/tts', [PoemWebController::class, 'tts'])
+    ->whereNumber('id')
+    ->name('poems.tts');
 
 Route::get('/poems/{id}', [PoemWebController::class, 'show'])
     ->whereNumber('id')
