@@ -1,0 +1,133 @@
+services:
+  rabbitmq-broker:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq-broker
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  search-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: search-service
+    image: monorepo-search:latest
+    env_file: ./search-service/.env
+    depends_on:
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  search-service-2:
+    image: monorepo-search:latest
+    env_file: ./search-service/.env
+    depends_on:
+      - search-service
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  interaction-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: interaction-service
+    image: monorepo-interaction:latest
+    env_file: ./interaction-service/.env
+    depends_on:
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  interaction-service-2:
+    image: monorepo-interaction:latest
+    env_file: ./interaction-service/.env
+    depends_on:
+      - interaction-service
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  nginx-gateway-1:
+    image: nginx:alpine
+    expose:
+      - "8004"
+      - "8005"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - search-service
+      - search-service-2
+      - interaction-service
+      - interaction-service-2
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  nginx-gateway-2:
+    image: nginx:alpine
+    expose:
+      - "8004"
+      - "8005"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - search-service
+      - search-service-2
+      - interaction-service
+      - interaction-service-2
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  gateway-lb:
+    image: haproxy:alpine
+    ports:
+      - "8004:8004"
+      - "8005:8005"
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - nginx-gateway-1
+      - nginx-gateway-2
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  search-poem-consumer:
+    image: monorepo-search:latest
+    command: php artisan rabbitmq:consume-poems
+    env_file: ./search-service/.env
+    depends_on:
+      - search-service
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  search-interaction-consumer:
+    image: monorepo-search:latest
+    command: php artisan rabbitmq:consume-interactions
+    env_file: ./search-service/.env
+    depends_on:
+      - search-service
+      - rabbitmq-broker
+    networks:
+      - app_net
+    restart: unless-stopped
+
+networks:
+  app_net:
+    driver: bridge

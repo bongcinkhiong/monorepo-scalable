@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AudioSynthesis;
 use App\Services\TtsService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class TtsController extends Controller
 {
@@ -34,7 +35,7 @@ class TtsController extends Controller
                 'provider' => $audio->provider,
                 'is_temporary' => (bool) $audio->needs_upgrade,
                 'status' => $audio->status,
-                'audio_url' => $audio->file_path ? asset('storage/'.$audio->file_path) : null,
+                'audio_url' => $this->resolveAudioUrl($audio->file_path),
                 'upgraded_at' => $audio->upgraded_at,
                 'created_at' => $audio->created_at,
             ],
@@ -77,7 +78,7 @@ class TtsController extends Controller
                 'provider' => $record->provider,
                 'is_temporary' => (bool) $record->needs_upgrade,
                 'cached' => $result['cached'],
-                'audio_url' => asset('storage/'.$fileName),
+                'audio_url' => $this->resolveAudioUrl($fileName),
             ],
         ], $result['cached'] ? 200 : 201);
     }
@@ -94,5 +95,18 @@ class TtsController extends Controller
                 ->where('status', 'completed')
                 ->count(),
         ]);
+    }
+
+    private function resolveAudioUrl(?string $filePath): ?string
+    {
+        if (! $filePath) {
+            return null;
+        }
+
+        if (config('filesystems.default') === 's3') {
+            return Storage::disk('s3')->url($filePath);
+        }
+
+        return asset('storage/'.$filePath);
     }
 }

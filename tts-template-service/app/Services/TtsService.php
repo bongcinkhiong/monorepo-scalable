@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Testing\Fakes\QueueFake;
 
 class TtsService
@@ -36,7 +37,7 @@ class TtsService
             ->latest()
             ->first();
 
-        if ($cached && $cached->file_path && file_exists(storage_path('app/public/'.$cached->file_path))) {
+        if ($cached && $cached->file_path && $this->audioFileExists($cached->file_path)) {
             if ($cached->needs_upgrade) {
                 $this->scheduleRemoteUpgradeIfEligible($cached, $text);
             }
@@ -68,6 +69,7 @@ class TtsService
                     $elevenLabsResult = $this->generateWithElevenLabs($text, $remoteFullPath);
                     if ($elevenLabsResult['success']) {
                         $this->recordRemoteSuccess();
+                        $this->persistAudioFile($remoteFileName, $remoteFullPath);
 
                         $record = AudioSynthesis::create([
                             'poem_id' => $poemId,
@@ -127,6 +129,7 @@ class TtsService
 
         if ($localResult['success']) {
             $savedRelativePath = $localResult['relative_path'] ?? $localBaseFileName;
+            $this->persistAudioFile($savedRelativePath, storage_path('app/public/'.$savedRelativePath));
             $needsUpgrade = $apiKey !== '';
 
             $record = AudioSynthesis::create([
@@ -223,10 +226,9 @@ class TtsService
 
             if ($result['success']) {
                 $this->recordRemoteSuccess();
+                $this->persistAudioFile($remoteFileName, $remoteFullPath);
 
-                $oldLocalPath = $record->file_path
-                    ? storage_path('app/public/'.$record->file_path)
-                    : null;
+                $oldRelativePath = $record->file_path;
 
                 $record->update([
                     'provider' => 'elevenlabs',
@@ -237,8 +239,8 @@ class TtsService
                     'error_message' => null,
                 ]);
 
-                if ($oldLocalPath && $oldLocalPath !== $remoteFullPath && file_exists($oldLocalPath)) {
-                    @unlink($oldLocalPath);
+                if ($oldRelativePath && $oldRelativePath !== $remoteFileName) {
+                    $this->deleteAudioFile($oldRelativePath);
                 }
 
                 Log::info('Upgraded temporary local TTS audio to ElevenLabs.', [
@@ -602,5 +604,59 @@ class TtsService
         }
 
         return str_replace('\\', '/', $fullPath);
+    }
+
+    protected function useS3Storage(): bool
+    {
+        return config('filesystems.default') === 's3';
+    }
+
+    protected function audioFileExists(string $relativePath): bool
+    {
+        if ($this->useS3Storage()) {
+            return Storage::disk('s3')->exists($relativePath);
+        }
+
+        return file_exists(storage_path('app/public/'.$relativePath));
+    }
+
+    protected function persistAudioFile(string $relativePath, string $localFullPath): void
+    {
+        if (! $this->useS3Storage() || ! file_exists($localFullPath)) {
+            return;
+        }
+
+        $stream = fopen($localFullPath, 'r');
+        if ($stream === false) {
+            throw new \RuntimeException("Unable to read generated audio file at {$localFullPath}");
+        }
+
+        try {
+            $uploaded = Storage::disk('s3')->put($relativePath, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+
+        if (! $uploaded) {
+            throw new \RuntimeException("Failed to upload audio file to S3: {$relativePath}");
+        }
+
+        @unlink($localFullPath);
+    }
+
+    protected function deleteAudioFile(string $relativePath): void
+    {
+        if ($this->useS3Storage()) {
+            Storage::disk('s3')->delete($relativePath);
+
+            return;
+        }
+
+        $fullPath = storage_path('app/public/'.$relativePath);
+        if (file_exists($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 }

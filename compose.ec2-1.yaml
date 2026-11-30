@@ -1,0 +1,46 @@
+services:
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: auth-service
+    image: monorepo-auth:latest
+    env_file: ./auth-service/.env
+    ports:
+      - "8001:8000"
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: frontend
+    image: monorepo-frontend:latest
+    env_file: ./frontend/.env
+    expose:
+      - "8000"
+    depends_on:
+      - auth-service
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  nginx-main:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx-main.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+    networks:
+      - app_net
+    restart: unless-stopped
+
+networks:
+  app_net:
+    driver: bridge

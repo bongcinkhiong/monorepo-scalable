@@ -1,0 +1,80 @@
+services:
+  puisi-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: puisi-service
+    image: monorepo-puisi:latest
+    env_file: ./puisi-service/.env
+    ports:
+      - "8002:8000"
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  tts-template-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE_PATH: tts-template-service
+    image: monorepo-tts-template:latest
+    env_file: ./tts-template-service/.env
+    command: >
+      sh -c "rm -rf public/storage &&
+             php artisan storage:link &&
+             php artisan migrate --force &&
+             php artisan serve --host=0.0.0.0 --port=8000"
+    ports:
+      - "8003:8000"
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  puisi-cache-worker:
+    image: monorepo-puisi:latest
+    command: php artisan cache:worker
+    env_file: ./puisi-service/.env
+    depends_on:
+      - puisi-service
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  puisi-outbox-relay:
+    image: monorepo-puisi:latest
+    command: php artisan outbox:relay
+    env_file: ./puisi-service/.env
+    depends_on:
+      - puisi-service
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  tts-poem-consumer:
+    image: monorepo-tts-template:latest
+    command: php artisan rabbitmq:consume-poems
+    env_file: ./tts-template-service/.env
+    environment:
+      RABBITMQ_EXCHANGE: poem.events
+      RABBITMQ_QUEUE: tts_poem_queue
+    depends_on:
+      - tts-template-service
+    networks:
+      - app_net
+    restart: unless-stopped
+
+  tts-upgrade-worker:
+    image: monorepo-tts-template:latest
+    command: php artisan queue:work --sleep=3 --tries=5 --backoff=30
+    env_file: ./tts-template-service/.env
+    depends_on:
+      - tts-template-service
+    networks:
+      - app_net
+    restart: unless-stopped
+
+networks:
+  app_net:
+    driver: bridge
