@@ -1,0 +1,13 @@
+services:
+  auth-service:
+    ports: !reset []
+  auth-lb:
+    image: nginx:alpine
+    ports:
+      - "8101:80"
+    volumes:
+      - ./nginx/auth-lb.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - distributed-tracing_default
+    depends_on:
+      - auth-service
