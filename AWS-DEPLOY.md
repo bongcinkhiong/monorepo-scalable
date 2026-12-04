@@ -9,7 +9,7 @@ Arsitektur: **3 EC2 `t3.small`** + **1 RDS MySQL** + **1 S3** + **CloudFront**
 | EC2 | Nama | Layanan |
 |-----|------|---------|
 | EC2-1 | `ec2-gateway-auth` | `nginx-main` (port 80), `frontend`, `auth-service` (port 8001) |
-| EC2-2 | `ec2-core-tts` | `puisi-service` (port 8002), `tts-template-service` (port 8003), semua worker-nya |
+| EC2-2 | `ec2-core-tts` | `redis`, `puisi-service` (port 8002), `tts-template-service` (port 8003), semua worker-nya |
 | EC2-3 | `ec2-broker-search` | `rabbitmq-broker`, `search-service` (port 8004), `interaction-service` (port 8005), nginx-gateway, haproxy |
 
 ---
@@ -67,8 +67,8 @@ sudo apt install -y docker.io docker-compose-v2 git mysql-client
 sudo usermod -aG docker $USER
 newgrp docker
 
-# Clone repository
-git clone <URL_REPO_ANDA> monorepo-scalable
+# Clone repository (branch production-aws)
+git clone -b production-aws <URL_REPO_ANDA> monorepo-scalable
 cd monorepo-scalable
 ```
 
@@ -94,8 +94,10 @@ EXIT;
 
 ## Langkah 3 — Konfigurasi `.env` per EC2
 
-Semua template `.env` siap pakai tersedia di folder masing-masing service dengan nama **`.env.production.example`**.
+Semua template `.env` siap pakai tersedia di folder masing-masing service dengan nama **`.env.aws`**.
 Salin dan isi nilai yang bertanda `HURUF_KAPITAL`:
+
+> 💡 **Catatan `CLOUDFRONT_DOMAIN`:** Jika CloudFront belum dibuat saat tahap ini, isi sementara `APP_URL=http://localhost` di `frontend/.env`, lalu setelah CloudFront selesai dibuat di Langkah 6, update `CLOUDFRONT_DOMAIN` di `frontend/.env`, `puisi-service/.env`, dan `tts-template-service/.env` kemudian jalankan `docker compose -f <file> up -d --force-recreate`.
 
 | Placeholder | Nilai |
 |-------------|-------|
@@ -112,8 +114,8 @@ Salin dan isi nilai yang bertanda `HURUF_KAPITAL`:
 
 ### EC2-3 (Jalankan Pertama)
 ```bash
-cp search-service/.env.production.example search-service/.env
-cp interaction-service/.env.production.example interaction-service/.env
+cp search-service/.env.aws search-service/.env
+cp interaction-service/.env.aws interaction-service/.env
 # Edit kedua file, isi semua placeholder
 nano search-service/.env
 nano interaction-service/.env
@@ -122,8 +124,8 @@ nano interaction-service/.env
 
 ### EC2-1 (Jalankan Kedua)
 ```bash
-cp auth-service/.env.production.example auth-service/.env
-cp frontend/.env.production.example frontend/.env
+cp auth-service/.env.aws auth-service/.env
+cp frontend/.env.aws frontend/.env
 # Edit kedua file, isi semua placeholder
 nano auth-service/.env
 nano frontend/.env
@@ -134,8 +136,8 @@ sed -i 's/EC2_2_PRIVATE_IP/<PRIVATE_IP_EC2_2>/g' nginx-main.conf
 
 ### EC2-2 (Jalankan Ketiga)
 ```bash
-cp puisi-service/.env.production.example puisi-service/.env
-cp tts-template-service/.env.production.example tts-template-service/.env
+cp puisi-service/.env.aws puisi-service/.env
+cp tts-template-service/.env.aws tts-template-service/.env
 # Edit kedua file, isi semua placeholder
 nano puisi-service/.env
 nano tts-template-service/.env
@@ -161,14 +163,15 @@ docker run --rm -v $(pwd)/frontend:/app -w /app node:20-alpine sh -c "npm instal
 ```bash
 cd ~/monorepo-scalable
 tmux
-docker network create app_net 2>/dev/null || true
+
+# Pastikan APP_KEY di .env host sudah terisi sebelum container dijalankan
+# (agar semua replica & worker ikut membaca APP_KEY lewat env_file)
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" search-service/.env
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" interaction-service/.env
+
 docker compose -f compose.ec2-3.yaml build search-service
 docker compose -f compose.ec2-3.yaml build interaction-service
 docker compose -f compose.ec2-3.yaml up -d
-
-# Generate APP_KEY
-docker compose -f compose.ec2-3.yaml exec search-service php artisan key:generate
-docker compose -f compose.ec2-3.yaml exec interaction-service php artisan key:generate
 
 # Jalankan migrasi
 docker compose -f compose.ec2-3.yaml exec search-service php artisan migrate --force
@@ -179,13 +182,14 @@ docker compose -f compose.ec2-3.yaml exec interaction-service php artisan migrat
 ```bash
 cd ~/monorepo-scalable
 tmux
+
+# Isi APP_KEY di .env host sebelum container dijalankan
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" auth-service/.env
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" frontend/.env
+
 docker compose -f compose.ec2-1.yaml build auth-service
 docker compose -f compose.ec2-1.yaml build frontend
 docker compose -f compose.ec2-1.yaml up -d
-
-# Generate APP_KEY
-docker compose -f compose.ec2-1.yaml exec auth-service php artisan key:generate
-docker compose -f compose.ec2-1.yaml exec frontend php artisan key:generate
 
 # Jalankan migrasi
 docker compose -f compose.ec2-1.yaml exec auth-service php artisan migrate --force
@@ -195,15 +199,19 @@ docker compose -f compose.ec2-1.yaml exec auth-service php artisan migrate --for
 ```bash
 cd ~/monorepo-scalable
 tmux
+
+# Isi APP_KEY di .env host sebelum container dijalankan
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" puisi-service/.env
+sed -i "s|^APP_KEY=$|APP_KEY=base64:$(openssl rand -base64 32)|" tts-template-service/.env
+
+# Update composer.lock untuk driver S3 (jika belum ter-update)
+docker run --rm -v $(pwd)/tts-template-service:/app -w /app composer:2 update league/flysystem-aws-s3-v3 --ignore-platform-reqs
+
 docker compose -f compose.ec2-2.yaml build puisi-service
 docker compose -f compose.ec2-2.yaml build tts-template-service
 docker compose -f compose.ec2-2.yaml up -d
 
-# Generate APP_KEY
-docker compose -f compose.ec2-2.yaml exec puisi-service php artisan key:generate
-# (tts-template-service sudah auto-migrate via command di compose.ec2-2.yaml)
-
-# Jalankan migrasi
+# Jalankan migrasi (tts-template-service sudah auto-migrate via command di compose.ec2-2.yaml)
 docker compose -f compose.ec2-2.yaml exec puisi-service php artisan migrate --force
 ```
 
@@ -217,9 +225,12 @@ docker compose -f compose.ec2-2.yaml exec puisi-service php artisan migrate --fo
 2. **Tambah Origin 2 (S3)**:
    - Pilih bucket S3, gunakan **OAC** (Origin Access Control)
    - Salin policy OAC ke Bucket Policy S3
-3. **Tambah Behavior `/audio/*` dan `/backgrounds/*`**:
-   - Origin: S3, Allowed methods: `GET HEAD`, Cache policy: `CachingOptimized`
-4. Setelah CloudFront **Deployed**, akses `https://<CLOUDFRONT_DOMAIN>.cloudfront.net`
+3. **Tambah Behavior `/audio/*` dan `/backgrounds/*` (S3):**
+   - Origin: S3, Viewer protocol policy: `Redirect HTTP to HTTPS`, Allowed methods: `GET HEAD`, Cache policy: `CachingOptimized`
+4. **Tambah Behavior `/api/card*` (Cache Kartu Puisi):**
+   - Buat Custom Cache Policy baru (`Policies → Cache → Create cache policy`): nama `CacheWithQueryString`, **Minimum TTL**: `86400`, **Query strings**: `All`
+   - Buat Behavior `/api/card*` → Origin: **EC2-1**, Allowed methods: `GET HEAD`, Cache policy: `CacheWithQueryString`, Origin request policy: `AllViewer`
+5. Setelah CloudFront **Deployed**, akses `https://<CLOUDFRONT_DOMAIN>.cloudfront.net`
 
 ---
 
@@ -227,8 +238,8 @@ docker compose -f compose.ec2-2.yaml exec puisi-service php artisan migrate --fo
 
 | Error | Penyebab | Solusi |
 |-------|----------|--------|
-| `MissingAppKeyException` | `APP_KEY=` kosong | `docker compose exec <service> php artisan key:generate` lalu tempel ke `.env` |
-| `Table 'xxx.sessions' doesn't exist` | `SESSION_DRIVER=database` tanpa tabel sessions | Sudah diset ke `SESSION_DRIVER=file` di semua `.env.production.example` |
+| `MissingAppKeyException` | `APP_KEY=` kosong di `.env` host | Isi `APP_KEY=base64:$(openssl rand -base64 32)` di `.env` host lalu `docker compose -f <file> up -d --force-recreate` |
+| `Table 'xxx.sessions' doesn't exist` | `SESSION_DRIVER=database` tanpa tabel sessions | Sudah diset ke `SESSION_DRIVER=file` di semua `.env.aws` |
 | `Database file ... does not exist` | `CACHE_STORE=database` atau `DB_CONNECTION=sqlite` | Sudah diset ke `CACHE_STORE=file` dan `DB_CONNECTION=mysql` |
 | CSS/JS tidak termuat (Mixed Content) | `APP_URL` http sementara CloudFront https | `AppServiceProvider` sudah otomatis `URL::forceScheme('https')` |
 | `client_loop: send disconnect` saat build | RAM penuh (OOM) | Pastikan swap 4 GB aktif, build satu per satu, pakai `tmux` |
